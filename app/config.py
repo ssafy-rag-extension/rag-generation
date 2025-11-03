@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     minio_region: str = ""
     minio_api_public_url: str = ""
     minio_use_presigned_url: bool = False
+    minio_storage_base_path: str
 
     # Database 설정
     db_host: str
@@ -46,6 +47,7 @@ class Settings(BaseSettings):
     db_password: str
 
     gemini_api_key: str
+    gemini_model_name: str
 
     @property
     def database_url(self) -> str:

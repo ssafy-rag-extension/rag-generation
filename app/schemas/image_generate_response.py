@@ -43,12 +43,9 @@ class ImageGenerateResponse(BaseModel):
                     {
                         "image_id": "a1b2c3d4e5f6789012345678901234",
                         "url": "http://localhost:9000/image/s407/1q2w3e4r/generated/abc123.png",
-                        "name": "generated_banana_20250103_123456.png",
-                        "size": 102400,
-                        "type": "png",
-                        "created_at": "2025-01-03T12:34:56"
+                        "type": "png"
                     }
                 ],
-                "created_at": "2025-01-03T12:34:56"
+                "created_at": "2025-11-03 12:15:37"
             }
         }

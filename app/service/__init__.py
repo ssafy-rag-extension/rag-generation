@@ -4,5 +4,6 @@ Service 모듈 (MVC - Business Logic Layer)
 """
 from .minio_service import MinIOService
 from .image_service import ImageService
+from .gemini_client import GeminiClient
 
-__all__ = ["MinIOService", "ImageService"]
+__all__ = ["MinIOService", "ImageService", "GeminiClient"]

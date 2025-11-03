@@ -191,7 +191,12 @@ class MinIOService:
             except Exception as e:
                 logger.warning(f"Presigned URL 생성 실패, 공개 URL 사용: {e}")
         
-        return f"{public_base_url}/{self.bucket_name}/{object_name}"
+        # 경로 조합 시 슬래시 중복 방지
+        object_name = object_name.lstrip("/")
+        public_base_url = public_base_url.rstrip("/")
+        bucket_name = self.bucket_name.strip("/")
+        
+        return f"{public_base_url}/{bucket_name}/{object_name}"
     
     def delete_image(self, object_name: str) -> bool:
         """
