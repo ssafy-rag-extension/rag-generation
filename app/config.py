@@ -28,6 +28,43 @@ class Settings(BaseSettings):
     environment: str = "production"
     debug: bool = False
 
+    # MinIO 설정
+    minio_endpoint: str
+    minio_access_key: str
+    minio_secret_key: str
+    minio_bucket_name: str
+    minio_use_ssl: bool = False
+    minio_region: str = ""
+    minio_api_public_url: str = ""
+    minio_use_presigned_url: bool = False
+
+    # Database 설정
+    db_host: str
+    db_port: int = 3306
+    db_name: str
+    db_username: str
+    db_password: str
+
+    gemini_api_key: str
+
+    @property
+    def database_url(self) -> str:
+        """MySQL 데이터베이스 연결 URL"""
+        return f"mysql+aiomysql://{self.db_username}:{self.db_password}@{self.db_host}:{self.db_port}/{self.db_name}"
+
+    @property
+    def minio_endpoint_url(self) -> str:
+        """MinIO 엔드포인트 URL"""
+        protocol = "https" if self.minio_use_ssl else "http"
+        return f"{protocol}://{self.minio_endpoint}"
+    
+    @property
+    def minio_public_endpoint_url(self) -> str:
+        """MinIO API 공개 접근 URL"""
+        if self.minio_api_public_url:
+            return self.minio_api_public_url.rstrip("/")
+        return self.minio_endpoint_url
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
@@ -48,4 +85,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-
