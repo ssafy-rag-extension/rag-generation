@@ -17,6 +17,7 @@ from ..repositories.offer_repository import OfferRepository
 from ..repositories.file_category_repository import FileCategoryRepository
 from ..repositories.user_repository import UserRepository
 from ..schemas.image_request import ImageGenerateRequest
+from ..schemas.image_regenerate_request import ImageRegenerateRequest
 from ..schemas.image_response import ImageResponse
 from .minio_service import MinIOService
 from .gemini_client import GeminiClient
@@ -134,6 +135,103 @@ class ImageService:
         
         return [image_response]
     
+    def _extract_prompt_from_description(self, description: str) -> str:
+        """description에서 프롬프트 추출"""
+        prefix = "Generated image from prompt: "
+        if description.startswith(prefix):
+            return description[len(prefix):].strip()
+        return description.strip()
+    
+    async def regenerate_image(
+        self,
+        request: ImageRegenerateRequest,
+        user_uuid: str,
+        db: AsyncSession
+    ) -> List[ImageResponse]:
+        user = await self.get_user_by_uuid(user_uuid, db)
+        
+        try:
+            image_id_hex = request.image_id.replace("-", "")
+            original_file_no = bytes.fromhex(image_id_hex)
+        except ValueError as e:
+            raise ValueError(f"유효하지 않은 이미지 ID 형식입니다: {request.image_id}")
+        
+        original_file = await FileRepository.find_by_file_no(db, original_file_no)
+        
+        if not original_file:
+            raise ValueError("원본 이미지를 찾을 수 없습니다.")
+        
+        if original_file.user_no != user.user_no:
+            raise ValueError("다른 사용자의 이미지는 재생성할 수 없습니다.")
+        
+        offer = await OfferRepository.find_by_offer_no(db, user.offer_no)
+        if not offer:
+            raise ValueError(f"OFFER 테이블에 OFFER_NO '{user.offer_no}'가 존재하지 않습니다.")
+        
+        file_category = await FileCategoryRepository.find_by_name(db, "이미지")
+        if not file_category:
+            raise ValueError("FILE_CATEGORY 테이블에 NAME이 '이미지'인 레코드가 없습니다. 먼저 생성해주세요.")
+        
+        file_category_no = file_category.file_category_no
+        
+        original_prompt = self._extract_prompt_from_description(original_file.description)
+        prompt = request.prompt if request.prompt else original_prompt
+        size = request.size if request.size else "1024x1024"
+        style = request.style if request.style is not None else None
+        
+        generated_image = await self.gemini_client.generate_image(
+            prompt=prompt,
+            size=size,
+            style=style
+        )
+        
+        image_byte_stream = BytesIO()
+        generated_image.save(image_byte_stream, format="PNG")
+        image_bytes = image_byte_stream.getvalue()
+        file_hash = hashlib.sha256(image_bytes).hexdigest()
+        file_size = len(image_bytes)
+        
+        minio_path = original_file.path
+        
+        self.minio_service.delete_image(minio_path)
+        self.minio_service.upload_image(
+            image=generated_image,
+            object_name=minio_path,
+            content_type="image/png"
+        )
+        
+        from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+        base_url = self.minio_service.get_image_url(minio_path)
+        parsed_url = urlparse(base_url)
+        query_params = parse_qs(parsed_url.query)
+        query_params['v'] = [str(int(datetime.utcnow().timestamp()))]
+        new_query = urlencode(query_params, doseq=True)
+        image_url = urlunparse((
+            parsed_url.scheme,
+            parsed_url.netloc,
+            parsed_url.path,
+            parsed_url.params,
+            new_query,
+            parsed_url.fragment
+        ))
+        
+        original_file.size = file_size
+        original_file.hash = file_hash
+        original_file.description = f"Generated image from prompt: {prompt[:100]}"
+        original_file.updated_at = datetime.utcnow()
+        
+        await FileRepository.save(db, original_file)
+        
+        image_response = ImageResponse(
+            image_id=original_file.file_no.hex(),
+            url=image_url,
+            type=original_file.type
+        )
+        
+        logger.info(f"이미지 재생성 및 업데이트 완료: {request.image_id}")
+        
+        return [image_response]
+    
     async def get_image_by_id(
         self,
         image_id: str,
@@ -191,3 +289,37 @@ class ImageService:
             image_responses.append(image_response)
         
         return image_responses
+    
+    async def delete_image(
+        self,
+        image_id: str,
+        user_uuid: str,
+        db: AsyncSession
+    ) -> bool:
+        user = await self.get_user_by_uuid(user_uuid, db)
+        
+        try:
+            image_id_hex = image_id.replace("-", "")
+            file_no = bytes.fromhex(image_id_hex)
+        except ValueError as e:
+            raise ValueError(f"유효하지 않은 이미지 ID 형식입니다: {image_id}")
+        
+        file_record = await FileRepository.find_by_file_no(db, file_no)
+        
+        if not file_record:
+            raise ValueError("이미지를 찾을 수 없습니다.")
+        
+        if file_record.user_no != user.user_no:
+            raise ValueError("다른 사용자의 이미지는 삭제할 수 없습니다.")
+        
+        minio_path = file_record.path
+        
+        success = self.minio_service.delete_image(minio_path)
+        if not success:
+            logger.warning(f"MinIO에서 이미지 삭제 실패: {minio_path}, 하지만 DB 레코드는 삭제합니다.")
+        
+        await FileRepository.delete(db, file_record)
+        
+        logger.info(f"이미지 삭제 완료: {image_id}")
+        
+        return True

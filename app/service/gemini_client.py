@@ -50,6 +50,10 @@ class GeminiClient:
         else:
             full_prompt = prompt
         
+        # 텍스트 없이 생성하도록 명시
+        if "no text" not in full_prompt.lower() and "without text" not in full_prompt.lower() and "텍스트 없이" not in full_prompt:
+            full_prompt = f"{full_prompt}, without any text or words"
+        
         # 스타일 추가
         if style:
             full_prompt = f"{full_prompt}, style: {style}"

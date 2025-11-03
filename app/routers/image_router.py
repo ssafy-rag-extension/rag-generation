@@ -10,6 +10,7 @@ from datetime import datetime
 
 from ..core.database import get_db
 from ..schemas.image_request import ImageGenerateRequest
+from ..schemas.image_regenerate_request import ImageRegenerateRequest
 from ..schemas.image_generate_response import ImageGenerateResponse
 from ..schemas.image_response import ImageResponse
 from ..service import ImageService, MinIOService
@@ -79,6 +80,50 @@ async def generate_image(
         )
 
 
+@router.post("/regenerate", response_model=ImageGenerateResponse)
+async def regenerate_image(
+    request: ImageRegenerateRequest,
+    x_user_role: str = Depends(check_role("USER", "ADMIN")),
+    x_user_uuid: str = Header(..., alias="x-user-uuid"),
+    image_service: ImageService = Depends(get_image_service),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        generated_images = await image_service.regenerate_image(
+            request=request,
+            user_uuid=x_user_uuid,
+            db=db
+        )
+        
+        if not generated_images:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="이미지 재생성에 실패했습니다."
+            )
+        
+        return ImageGenerateResponse(
+            status="success",
+            message=f"{len(generated_images)}개의 이미지가 성공적으로 재생성되었습니다.",
+            images=generated_images,
+            created_at=datetime.utcnow()
+        )
+        
+    except HTTPException:
+        raise
+    except ValueError as e:
+        logger.error(f"이미지 재생성 중 비즈니스 로직 오류: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"이미지 재생성 중 오류 발생: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"이미지 재생성 중 오류가 발생했습니다: {str(e)}"
+        )
+
+
 @router.get("", response_model=List[ImageResponse])
 async def get_user_images(
     x_user_role: str = Depends(check_role("USER", "ADMIN")),
@@ -119,7 +164,6 @@ async def get_image(
     db: AsyncSession = Depends(get_db)
 ):
     try:
-        # Service Layer에 비즈니스 로직 위임
         image_response = await image_service.get_image_by_id(image_id, db)
         
         if not image_response:
@@ -137,4 +181,34 @@ async def get_image(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"이미지 조회 중 오류가 발생했습니다: {str(e)}"
+        )
+
+
+@router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_image(
+    image_id: str,
+    x_user_role: str = Depends(check_role("USER", "ADMIN")),
+    x_user_uuid: str = Header(..., alias="x-user-uuid"),
+    image_service: ImageService = Depends(get_image_service),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        await image_service.delete_image(
+            image_id=image_id,
+            user_uuid=x_user_uuid,
+            db=db
+        )
+        return None
+        
+    except ValueError as e:
+        logger.error(f"이미지 삭제 중 비즈니스 로직 오류: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+    except Exception as e:
+        logger.error(f"이미지 삭제 중 오류 발생: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"이미지 삭제 중 오류가 발생했습니다: {str(e)}"
         )

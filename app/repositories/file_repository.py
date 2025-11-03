@@ -64,4 +64,17 @@ class FileRepository:
         await db.commit()
         await db.refresh(file_record)
         return file_record
+    
+    @staticmethod
+    async def delete(
+        db: AsyncSession,
+        file_record: File
+    ) -> bool:
+        try:
+            await db.delete(file_record)
+            await db.commit()
+            return True
+        except Exception as e:
+            await db.rollback()
+            raise e
 
