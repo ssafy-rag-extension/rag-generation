@@ -22,9 +22,17 @@ router = APIRouter(
     tags=["Images"]
 )
 
-# 서비스 인스턴스
-minio_service = MinIOService()
-image_service = ImageService(minio_service)
+
+def get_minio_service() -> MinIOService:
+    """MinIOService 의존성 주입"""
+    return MinIOService()
+
+
+def get_image_service(
+    minio_service: MinIOService = Depends(get_minio_service)
+) -> ImageService:
+    """ImageService 의존성 주입"""
+    return ImageService(minio_service)
 
 
 @router.post("/generate", response_model=ImageGenerateResponse)
@@ -32,6 +40,7 @@ async def generate_image(
     request: ImageGenerateRequest,
     x_user_role: str = Depends(check_role("USER", "ADMIN")),
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
+    image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
 ):
     try:
@@ -76,6 +85,7 @@ async def get_user_images(
     x_user_uuid: str = Header(..., alias="x-user-uuid"),
     limit: int = Query(default=20, ge=1, le=100, description="페이지당 항목 수"),
     offset: int = Query(default=0, ge=0, description="건너뛸 항목 수"),
+    image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
 ):
     try:
@@ -105,6 +115,7 @@ async def get_user_images(
 async def get_image(
     image_id: str,
     _: str = Depends(check_role("USER", "ADMIN")),
+    image_service: ImageService = Depends(get_image_service),
     db: AsyncSession = Depends(get_db)
 ):
     try:

@@ -20,7 +20,7 @@ app.add_middleware(
 )
 
 # 라우터 등록
-app.include_router(image_router.router)
+app.include_router(image_router.router, prefix="/api/v1")
 
 @app.get("/")
 async def root():
