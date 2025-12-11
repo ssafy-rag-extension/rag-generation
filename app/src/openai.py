@@ -43,11 +43,9 @@ class Openai(BaseGenerationStrategy):
         self.model_name = self.parameters.get("model_name", "gpt-4o")
         self.temperature = self.parameters.get("temperature", 0.1)
 
-        # OPENAI API 키 초기화 (우선순위: 파라미터 → 환경변수 → 설정 파일)
+        # OPENAI API 키 초기화 (.env 무조건 사용)
         self.openai_api_key: Optional[str] = (
-            str(self.parameters.get("openai_api_key") or "").strip()
-            or str(self.parameters.get("apiKey") or "").strip()
-            or str(os.getenv("OPENAI_API_KEY") or "").strip()
+            str(os.getenv("OPENAI_API_KEY") or "").strip()
             or str(getattr(settings, "openai_api_key", "") or "").strip()
         ) or None
         
@@ -61,18 +59,18 @@ class Openai(BaseGenerationStrategy):
         self.llm_no = llm_no
         self.user_no = user_no
 
-        # llmNo와 userNo가 있으면 DB에서 API_KEY 조회
-        if llm_no and user_no:
-            try:
-                logger.info(f"[OpenAI] Fetching API_KEY from DB: llmNo={llm_no}, userNo={user_no}")
-                api_key = self._fetch_api_key_from_db(llm_no, user_no)
-                if api_key:
-                    self.openai_api_key = api_key
-                    logger.info("[OpenAI] API_KEY fetched from DB successfully")
-                else:
-                    logger.warning(f"[OpenAI] API_KEY not found in DB for llmNo={llm_no}, userNo={user_no}, using fallback")
-            except Exception as e:
-                logger.warning(f"[OpenAI] Failed to fetch API_KEY from DB: {str(e)}, using fallback")
+        # # llmNo와 userNo가 있으면 DB에서 API_KEY 조회
+        # if llm_no and user_no:
+        #     try:
+        #         logger.info(f"[OpenAI] Fetching API_KEY from DB: llmNo={llm_no}, userNo={user_no}")
+        #         api_key = self._fetch_api_key_from_db(llm_no, user_no)
+        #         if api_key:
+        #             self.openai_api_key = api_key
+        #             logger.info("[OpenAI] API_KEY fetched from DB successfully")
+        #         else:
+        #             logger.warning(f"[OpenAI] API_KEY not found in DB for llmNo={llm_no}, userNo={user_no}, using fallback")
+        #     except Exception as e:
+        #         logger.warning(f"[OpenAI] Failed to fetch API_KEY from DB: {str(e)}, using fallback")
 
         if not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY must be set in environment, parameters, or database")
