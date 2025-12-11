@@ -51,6 +51,10 @@ class Openai(BaseGenerationStrategy):
             or str(getattr(settings, "openai_api_key", "") or "").strip()
         ) or None
         
+        # SSAFY GMS Proxy URL
+        self.base_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+        logger.info("[OpenAI] Using SSAFY GMS Proxy")
+        
         # 파라미터에서 llmNo와 userNo 가져오기
         llm_no = self.parameters.get("llmNo") or self.parameters.get("llm_no")
         user_no = self.parameters.get("userNo") or self.parameters.get("user_no")
@@ -79,7 +83,8 @@ class Openai(BaseGenerationStrategy):
             self.llm = ChatOpenAI(
                 openai_api_key=self.openai_api_key,
                 model_name=self.model_name,
-                temperature=self.temperature
+                temperature=self.temperature,
+                base_url=self.base_url
             )
             logger.info("[OpenAI] LLM initialized successfully")
         except Exception as e:
